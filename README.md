@@ -172,6 +172,19 @@ bash stage3_rl/merge_fsdp_ckpt.sh ./checkpoint/Video_Games/stage3/global_step_30
 
 Each produces a sibling `actor_merged/` directory.
 
+## Citation
+
+If you find our work useful, please consider giving this repository a star and citing our paper:
+
+```bibtex
+@article{EvoRec,
+  title={Learning Better Reasoning for Generative Recommendation with Semantic IDs},
+  author={Mengdan Zhu and Yufan Zhao and Sophie Di and Yao Zhao and Tao Di and Yulan Yan and Sridhar Iyer and Liang Zhao},
+  journal={arXiv preprint arXiv:2609.29973},
+  year={2026}
+}
+```
+
 ## Acknowledgement
 
 This repo is built upon [SidReasoner](https://github.com/HappyPointer/SIDReasoner). 
