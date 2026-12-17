@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import ast
 import os
-from pathlib import Path
 
 from datasets import load_dataset
 from torch.utils.data import Dataset
 
+import data_io
 from data_Qwen3 import mask_assistant_response_only
 from stage2_bon_sft import sft_reasoning_activation as stage2
 
 
 # Fallback source when no selection output is given: one raw teacher-CoT sample,
-# i.e. single-CoT SFT rather than best-of-N.
+# i.e. single-CoT SFT rather than best-of-N. COT_REASONING_DIR may instead point
+# at ./data/<Category>/reasoning, whose reasoning_path holds the released
+# best-of-N selection (rows without a selected CoT are empty and skipped).
 REASONING_CATEGORY = os.environ.get("COT_REASONING_CATEGORY", "Video_Games")
 REASONING_DIR = os.environ.get("COT_REASONING_DIR", "").strip()
 # When set, the reasoning traces are read from this local JSONL (one merged
@@ -71,7 +73,8 @@ class GeneratedReasoningDataset(Dataset):
             source = REASONING_JSONL
             data = load_dataset("json", data_files=REASONING_JSONL, split="train")
         else:
-            directory = Path(
+            # ./data paths resolve through data_io, so released tables load from the Hub.
+            directory = data_io.resolve_dir(
                 REASONING_DIR
                 or f"./data/{REASONING_CATEGORY}/cot/sample_1"
             )

@@ -11,8 +11,11 @@
 #
 # Env vars:
 #   CATEGORY   Video_Games | Office_Products | Industrial_and_Scientific
-#   MODEL      path to a merged HF checkpoint dir (actor_merged)
-#   CUDA_LIST  space-separated GPU ids (default "0 1 2 3 4 5 6 7")
+#   MODEL      path to a merged HF checkpoint dir (actor_merged); a missing
+#              ./checkpoint/<CATEGORY>/stage3/final is fetched from the Hub
+#   CUDA_LIST  space-separated GPU ids (default "0 1 2 3 4 5 6 7"); list only
+#              GPUs that exist, or their shards fail and the metrics cover
+#              part of the test split
 #   OUT_TAG    label for results subdir (default basename of MODEL's grandparent)
 
 set -euo pipefail
@@ -41,6 +44,20 @@ exp_name_clean="${OUT_TAG:-${dir0}__${dir1}__${dir2}}"
 
 echo "Processing category: ${CATEGORY} with model: ${exp_name_clean} (THINKING MODE)"
 
+# Fetch what every GPU worker reads once, before they start: the category's
+# catalog and test split and, when MODEL is not a local directory, the released
+# checkpoint from the Hugging Face repo (see data_io.py).
+MODEL_PATH="$(python - "${MODEL}" "${CATEGORY}" <<'PY' | tail -n 1
+import sys
+import data_io
+model, category = sys.argv[1:3]
+data_io.data_dir(category, "catalog")
+data_io.data_dir(category, "seqrec", "test")
+print(data_io.resolve_checkpoint(model))
+PY
+)"
+echo "Model path: ${MODEL_PATH}"
+
 temp_dir="./temp/${CATEGORY}-${exp_name_clean}"
 mkdir -p "${temp_dir}"
 
@@ -57,7 +74,7 @@ for i in ${CUDA_LIST}; do
         TORCHINDUCTOR_CACHE_DIR="${temp_dir}/.cache/gpu${i}/inductor" \
         VLLM_CACHE_ROOT="${temp_dir}/.cache/gpu${i}/vllm" \
         python -u "$SCRIPT_DIR/evaluate_Qwen3_think.py" \
-            --base_model "${exp_name}" \
+            --base_model "${MODEL_PATH}" \
             --info_file "${INFO_FILE}" \
             --category "${CATEGORY}" \
             --test_data_path "${temp_dir}/${i}.csv" \

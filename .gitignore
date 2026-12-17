@@ -3,11 +3,11 @@ __pycache__/
 *.pyc
 *.whl
 
-# Data & checkpoints (large / downloaded or regenerable)
+# Data & checkpoints 
 /data/
 /checkpoint/
 
-# Training outputs (large / regenerable)
+# Training outputs 
 results/
 wandb/
 logs/
@@ -22,7 +22,7 @@ stage2_bon_sft/deltas/*.parquet
 stage2_bon_sft/wandb/
 stage2_bon_sft/.hostfile.*
 
-# Secrets — never commit API keys
+# never commit API keys
 .wandb_key
 .wandb_env*
 .hf_key

@@ -2,6 +2,13 @@
   <img src="figure/banner.png" alt="Learning Better Reasoning for Generative Recommendation with Semantic IDs" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://arxiv.org/pdf/2609.29973"><img src="https://img.shields.io/badge/Paper-arXiv%202609.29973-b31b1b.svg" alt="Paper"></a>
+  <a href="https://huggingface.co/datasets/mengdanzhu/evo-rec"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-evo--rec-yellow.svg" alt="Hugging Face"></a>
+  <a href="https://github.com/mengdanzhu/evo-rec"><img src="https://img.shields.io/badge/Code-GitHub-181717.svg?logo=github" alt="Code"></a>
+  <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/License-CC%20BY%204.0-lightgrey.svg" alt="License: CC BY 4.0"></a>
+</p>
+
 This is the official repository for the paper: **"Learning Better Reasoning for
 Generative Recommendation with Semantic IDs"**.
 
@@ -38,28 +45,36 @@ Three Amazon Review categories. `CATEGORY` selects the domain in every script.
 |---|---|---:|---:|---:|---:|
 | `Video_Games` | Games | 3,858 | 49,133 | 6,142 | 6,142 |
 | `Office_Products` | Office | 3,459 | 38,924 | 4,866 | 4,866 |
-| `Industrial_and_Scientific` | Industrial | 3,686 | 36,259 | 4,533 | 4,533 |
+| `Industrial_and_Scientific` | Industrial | 3,686 | 36,259 | 4,532 | 4,533 |
 
-Download the data from [this link](https://drive.google.com/file/d/19dzpIo_yJp7wmMqnMBquJkqLxlQrEZOA/view?usp=drive_link) and place the `data/` directory in the project root (`./`).
-
-All data is read from `./data/` through [`data_io.py`](data_io.py). Each leaf directory holds one or more `*.parquet` shards, globbed in sorted filename order and concatenated.
+The data and the checkpoints are on the Hugging Face Hub at
+[`mengdanzhu/evo-rec`](https://huggingface.co/datasets/mengdanzhu/evo-rec), and
+nothing has to be downloaded by hand: the first time a table is needed,
+[`data_io.py`](data_io.py) downloads it from the Hub into the same path under
+`./data/`, and later runs use the local copy. Each table is a directory of
+`*.parquet` shards, read in sorted filename order and concatenated. Delete
+`.cache/huggingface/evorec` to check the local copies against the Hub again.
 
 ```text
 data/
-├── general_reasoning/                    # Stage 1 (to be released upon acceptance)
+├── general_reasoning/                    # Stage 1                                     [Hub]
 └── <CATEGORY>/
-    ├── catalog/                          # SID vocabulary, titles, trie 
+    ├── catalog/                          # SID vocabulary, titles, trie                [Hub]
     ├── seqrec/
-    │   ├── test/                         # Evaluation
-    │   └── {train,validation}/           # Stages 1-3 (to be released upon acceptance)
-    ├── reasoning/                        # Stage 1 + the Step-3 scorer (to be released upon acceptance)
-    ├── cot/sample_1..5/                  # Step 2 generates this
-    └── rl/                               # Step 5 writes this
+    │   ├── test/                         # Evaluation                                  [Hub]
+    │   └── {train,validation}/           # Stages 1-3                                  [Hub]
+    ├── reasoning/                        # Stage-1 narratives, best-of-N CoT (Stage 2) [Hub]
+    ├── cot/sample_1..5/                  # Step 2 generates this                       [./data]
+    └── rl/                               # Step 5 writes this                          [./data]
 ```
 
-### Released checkpoints
-Download the checkpoint from [this link](https://drive.google.com/file/d/1HUn3VIPOoSYc-3SAdZalKX4Zvw0dzJgu/view?usp=drive_link) and place the `checkpoint/` directory in the project root (`./`).
 
+### Checkpoints
+
+The final Stage-3 checkpoint of each category is in the same Hub repo, under
+`checkpoint/<CATEGORY>/stage3/final`. The first evaluation that uses it
+downloads it into `./checkpoint/<CATEGORY>/stage3/final`; later runs use the
+local copy.
 
 
 ## Evaluation
@@ -72,6 +87,12 @@ MODEL=./checkpoint/Video_Games/stage3/final \
 bash evaluation/run_eval.sh
 ```
 
+If `./checkpoint/<CATEGORY>/stage3/final` has not been downloaded yet, it is
+downloaded from the Hub first; any other `MODEL` path is used as is. The script
+runs one worker per GPU in `CUDA_LIST` (default `0 1 2 3 4 5 6 7`). On a machine
+with fewer GPUs, list only the GPUs it has, e.g. `CUDA_LIST="0 1 2 3"`;
+otherwise the extra workers fail and the metrics cover only part of the test
+split.
 
 ## Training Pipeline
 
@@ -91,6 +112,9 @@ bash stage1_sid_alignment/sft_Qwen3_enrich.sh Video_Games
 
 ### Step 2: Generate the K=5 teacher CoT samples
 
+> Steps 2–4 can be skipped: the released `reasoning` table already holds the
+> best-of-N selection. See [Stage 2 from the released best-of-N CoT](#stage-2-from-the-released-best-of-n-cot).
+
 Run [`stage2_bon_sft/prompts/prompt.txt`](stage2_bon_sft/prompts/prompt.txt) K × per training row (K=5), at non-zero temperature so the samples differ. Write sample *k* to `./data/<CATEGORY>/cot/sample_<k>/` as parquet — only column `reasoning_path` is newly generated by the teacher's reasoning CoT.
 
 ### Step 3: Train the frozen CoT scorer
@@ -109,6 +133,23 @@ One command chains score → select → train → eval:
 
 ```bash
 CATEGORY=Video_Games bash stage2_bon_sft/run_best_of_n.sh
+```
+
+### Stage 2 from the released best-of-N CoT
+
+In the released `reasoning` table, `reasoning_path` holds the best-of-N
+chain of thought of each training row, and is empty for the rows where no
+candidate had Δ = log p(y\*|h, z) − log p(y\*|h) > 0. Stage 2 can train on it
+directly, with the recipe of the training step of `run_best_of_n.sh`; empty
+rows are skipped:
+
+```bash
+PYTHONPATH=$PWD COT_REASONING_DIR=./data/Video_Games/reasoning \
+deepspeed --num_gpus 8 stage2_bon_sft/train_stage2.py \
+  --base_model ./checkpoint/Video_Games/stage1/final_checkpoint \
+  --category Video_Games --output_dir ./checkpoint/Video_Games/stage2 \
+  --micro_batch_size 9 --num_epochs 1 --learning_rate 1e-5 --cutoff_len 1024 \
+  --zero_stage 2 --dtype bf16 --report_to none --deepspeed
 ```
 
 

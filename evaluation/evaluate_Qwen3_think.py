@@ -92,6 +92,8 @@ def main(
 
     logging.basicConfig(level=logging.INFO)
     set_seed(seed)
+    # A missing ./checkpoint/... path is fetched from the released checkpoints.
+    base_model = data_io.resolve_checkpoint(base_model)
 
     llm = LLM(
         model=base_model,
