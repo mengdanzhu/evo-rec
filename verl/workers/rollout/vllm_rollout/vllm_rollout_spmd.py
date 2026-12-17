@@ -493,7 +493,7 @@ class vLLMRollout(BaseRollout):
             if self.config.calculate_log_probs:
                 raise ValueError("Constrained beam search requires actor-side log-probability recomputation")
 
-            import hf_data
+            import data_io
 
             self.sid_constrained_beam_size = _sid_constrained_beam_size
             self.sid_validation_beam_size = _sid_validation_beam_size
@@ -501,7 +501,7 @@ class vLLMRollout(BaseRollout):
             self.end_think_marker = self.tokenizer.encode("</think>", add_special_tokens=False)
             if self.truncate_marker[: len(self.end_think_marker)] != self.end_think_marker:
                 raise ValueError("The </think> separator does not extend the tokenizer's </think> marker")
-            sid_sequences = hf_data.load_sid_indices(sid_category).values()
+            sid_sequences = data_io.load_sid_indices(sid_category).values()
             self.sid_token_trie = build_sid_token_trie(
                 self.tokenizer,
                 sid_sequences,
