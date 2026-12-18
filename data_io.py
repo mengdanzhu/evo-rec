@@ -3,16 +3,18 @@
 Every stage and the evaluator read their data through this module.
 
 The released tables (``catalog``, ``seqrec``, ``reasoning`` and
-``general_reasoning``) and the released Stage-3 checkpoints come from the
-Hugging Face dataset repo. The first time one is needed it is downloaded to
-the same path under the repo root (files already there and identical to the
-Hub copy are kept); after that the local copy is used without contacting the
-Hub. The tables the pipeline writes itself (``cot/sample_N`` in Step 2, ``rl``
-in Step 5) are always read from ``./data``.
+``general_reasoning``) come from the Hugging Face dataset repo, and the released
+Stage-3 checkpoints from the model repo. The first time one is needed it is
+downloaded to the same path under the repo root (files already there and
+identical to the Hub copy are kept); after that the local copy is used without
+contacting the Hub. The tables the pipeline writes itself (``cot/sample_N`` in
+Step 2, ``rl`` in Step 5) are always read from ``./data``.
 
 Environment variables:
-    EVOREC_HF_REPO      dataset repo to download from (default: mengdanzhu/evo-rec)
-    EVOREC_HF_REVISION  branch, tag or commit of that repo (default: main)
+    EVOREC_HF_REPO            dataset repo with the tables (default: mengdanzhu/evo-rec)
+    EVOREC_HF_REVISION        branch, tag or commit of that repo (default: main)
+    EVOREC_HF_MODEL_REPO      model repo with the checkpoints (default: mengdanzhu/evo-rec)
+    EVOREC_HF_MODEL_REVISION  branch, tag or commit of that repo (default: main)
 """
 
 import os
@@ -30,6 +32,8 @@ DATA_ROOT = REPO_ROOT / "data"
 
 HF_REPO = os.environ.get("EVOREC_HF_REPO", "mengdanzhu/evo-rec")
 HF_REVISION = os.environ.get("EVOREC_HF_REVISION") or None
+HF_MODEL_REPO = os.environ.get("EVOREC_HF_MODEL_REPO", "mengdanzhu/evo-rec")
+HF_MODEL_REVISION = os.environ.get("EVOREC_HF_MODEL_REVISION") or None
 _HF_DONE = REPO_ROOT / ".cache" / "huggingface" / "evorec"
 
 CATEGORIES = ["Video_Games", "Office_Products", "Industrial_and_Scientific"]
@@ -46,31 +50,41 @@ COT_SAMPLES = ("sample_1", "sample_2", "sample_3", "sample_4", "sample_5")
 # --------------------------------------------------------------------------- #
 # Hugging Face source                                                          #
 # --------------------------------------------------------------------------- #
-def _ensure_from_hub(rel):
-    """Return ``REPO_ROOT/rel``, downloading it from ``HF_REPO`` if not done before.
+def _ensure_from_hub(rel, model=False):
+    """Return ``REPO_ROOT/rel``, downloading it from the Hub if not done before.
 
-    ``rel`` is a repo-relative directory such as ``data/Video_Games/catalog``.
+    ``rel`` is a repo-relative directory. ``data/...`` (e.g.
+    ``data/Video_Games/catalog``) comes from the dataset repo ``HF_REPO`` at the
+    same path; with ``model=True``, ``checkpoint/<path>`` comes from the model
+    repo ``HF_MODEL_REPO`` at ``<path>``.
     Once a download has completed, a marker records it and later calls use the
     local copy without contacting the Hub. The download keeps local files that
     match the Hub copy and replaces those that differ. If the Hub cannot be
     reached, an existing local directory is used as it is.
     """
     local = REPO_ROOT / rel
+    if model:
+        repo_id, repo_type, revision = HF_MODEL_REPO, "model", HF_MODEL_REVISION
+        root, url = REPO_ROOT / "checkpoint", f"hf://{HF_MODEL_REPO}"
+        source = f"model:{repo_id}@{revision or 'main'}"
+    else:
+        repo_id, repo_type, revision = HF_REPO, "dataset", HF_REVISION
+        root, url = REPO_ROOT, f"hf://datasets/{HF_REPO}"
+        source = f"{repo_id}@{revision or 'main'}"
     marker = _HF_DONE / f"{rel}.done"
-    source = f"{HF_REPO}@{HF_REVISION or 'main'}"
     if marker.is_file() and marker.read_text() == source:
         return local
 
     from huggingface_hub import snapshot_download
 
     try:
-        snapshot_download(repo_id=HF_REPO, repo_type="dataset", revision=HF_REVISION,
-                          local_dir=REPO_ROOT, allow_patterns=[f"{rel}/*"])
+        snapshot_download(repo_id=repo_id, repo_type=repo_type, revision=revision, local_dir=root,
+                          allow_patterns=[f"{local.relative_to(root).as_posix()}/*"])
     except Exception as err:
         if local.is_dir() and any(local.iterdir()):
-            warnings.warn(f"could not reach hf://datasets/{HF_REPO} ({err}); using {local} as it is")
+            warnings.warn(f"could not reach {url} ({err}); using {local} as it is")
             return local
-        raise RuntimeError(f"could not download {rel}/ from hf://datasets/{HF_REPO}: {err}") from err
+        raise RuntimeError(f"could not download {rel}/ from {url}: {err}") from err
     if local.is_dir() and any(local.iterdir()):
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(source)
@@ -95,19 +109,20 @@ def resolve_checkpoint(path):
     """Local directory for a model ``path``.
 
     A ``checkpoint/...`` path under the repo root, such as
-    ``./checkpoint/Video_Games/stage3/final``, is downloaded from the checkpoints
-    released in ``HF_REPO`` the first time it is used; a local checkpoint the Hub
-    does not have is used as it is. Any other path, or a Hub model id, is
-    returned unchanged.
+    ``./checkpoint/Video_Games/stage3/final``, is downloaded from the model repo
+    ``HF_MODEL_REPO`` (``Video_Games/stage3/final`` there) the first time it is
+    used; a local checkpoint the Hub does not have is used as it is. Any other
+    path, or a Hub model id, is returned unchanged.
     """
     path = str(path)
     rel = Path(os.path.relpath(os.path.abspath(path), REPO_ROOT)).as_posix()
     if not rel.startswith("checkpoint/"):
         return path
-    local = _ensure_from_hub(rel)
+    local = _ensure_from_hub(rel, model=True)
     if not (local / "config.json").is_file():
         raise FileNotFoundError(
-            f"{path} is not a local checkpoint, and hf://datasets/{HF_REPO} has none under {rel}/"
+            f"{path} is not a local checkpoint, and hf://{HF_MODEL_REPO} has none under "
+            f"{rel.removeprefix('checkpoint/')}/"
         )
     return str(local)
 

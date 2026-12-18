@@ -4,9 +4,10 @@
 
 <p align="center">
   <a href="https://arxiv.org/pdf/2609.29973"><img src="https://img.shields.io/badge/Paper-arXiv%202609.29973-b31b1b.svg" alt="Paper"></a>
-  <a href="https://huggingface.co/datasets/mengdanzhu/evo-rec"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-evo--rec-yellow.svg" alt="Hugging Face"></a>
+  <a href="https://huggingface.co/datasets/mengdanzhu/evo-rec"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-evo--rec-yellow.svg" alt="Dataset"></a>
+  <a href="https://huggingface.co/mengdanzhu/evo-rec"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Model-evo--rec-yellow.svg" alt="Model"></a>
   <a href="https://github.com/mengdanzhu/evo-rec"><img src="https://img.shields.io/badge/Code-GitHub-181717.svg?logo=github" alt="Code"></a>
-  <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/License-CC%20BY%204.0-lightgrey.svg" alt="License: CC BY 4.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
 This is the official repository for the paper: **"Learning Better Reasoning for
@@ -47,7 +48,7 @@ Three Amazon Review categories. `CATEGORY` selects the domain in every script.
 | `Office_Products` | Office | 3,459 | 38,924 | 4,866 | 4,866 |
 | `Industrial_and_Scientific` | Industrial | 3,686 | 36,259 | 4,532 | 4,533 |
 
-The data and the checkpoints are on the Hugging Face Hub at
+The data is on the Hugging Face Hub at
 [`mengdanzhu/evo-rec`](https://huggingface.co/datasets/mengdanzhu/evo-rec), and
 nothing has to be downloaded by hand: the first time a table is needed,
 [`data_io.py`](data_io.py) downloads it from the Hub into the same path under
@@ -71,8 +72,9 @@ data/
 
 ### Checkpoints
 
-The final Stage-3 checkpoint of each category is in the same Hub repo, under
-`checkpoint/<CATEGORY>/stage3/final`. The first evaluation that uses it
+The final Stage-3 checkpoint of each category is in the Hub model repo
+[`mengdanzhu/evo-rec`](https://huggingface.co/mengdanzhu/evo-rec), under
+`<CATEGORY>/stage3/final`. The first evaluation that uses it
 downloads it into `./checkpoint/<CATEGORY>/stage3/final`; later runs use the
 local copy.
 
